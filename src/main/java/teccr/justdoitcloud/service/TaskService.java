@@ -96,4 +96,44 @@ public class TaskService {
         taskRepository.deleteById(id);
     }
 
+    public Optional<Task> getTaskByIdForUser(Long userId, Long taskId) {
+        return taskRepository.findById(taskId)
+                .filter(task -> task.getUserId().equals(userId));
+    }
+
+    public Optional<Task> updateTaskFieldsForUser(Long userId, Long taskId, Task updatedTask) {
+        return taskRepository.findById(taskId)
+                .filter(task -> task.getUserId().equals(userId))
+                .map(existingTask -> {
+                    if (updatedTask.getDescription() != null && !updatedTask.getDescription().trim().isEmpty()) {
+                        existingTask.setDescription(updatedTask.getDescription().trim());
+                    }
+                    if (updatedTask.getStatus() != null) {
+                        existingTask.setStatus(updatedTask.getStatus());
+                    }
+                    return taskRepository.save(existingTask);
+                });
+
+    }
+
+    public boolean deleteTaskByIdForUser(Long userId, Long taskId) {
+        Optional<Task> taskOpt = taskRepository.findById(taskId)
+                .filter(task -> task.getUserId().equals(userId));
+
+        if (taskOpt.isEmpty()) return false;
+
+        Task task = taskOpt.get();
+        Optional<User> maybeUser = userRepository.findById(userId);
+        maybeUser.ifPresent(user -> {
+            try {
+                taskArchiver.archiveTask(user, task);
+            } catch (Exception ignored) {
+                log.error("Error archiving task with id {} for user id {}: {}", task.getId(), user.getId(), ignored.getMessage());
+            }
+        });
+
+        taskRepository.deleteById(taskId);
+        return true;
+    }
+
 }
